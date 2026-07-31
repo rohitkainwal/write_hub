@@ -1,19 +1,15 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { IoArrowBack } from "react-icons/io5";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import {
-  FaRegEnvelope,
-  FaRegArrowAltCircleRight,
-  FaShieldAlt,
-  FaCheckCircle,
-} from "react-icons/fa";
-import { api } from "../axios/axiosInstance";
+import { Link, useParams } from "react-router-dom";
+import { FaShieldAlt, FaCheckCircle, FaLock, FaKey } from "react-icons/fa";
+import { api, getErrorMessage } from "../axios/axiosInstance";
 import toast from "react-hot-toast";
 
 const ResetPassword = () => {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const { token } = useParams();
 
@@ -59,23 +55,25 @@ const ResetPassword = () => {
       return;
     }
 
+    setSaving(true);
     try {
-      const res = await api.post(`/user/reset-password/${token}`, {
+      await api.post(`/user/reset-password/${token}`, {
         password: newPassword,
       });
-      console.log(res, "response hitteed");
-      toast.success(`password reset successfully ${res.data.message}`);
+      toast.success("Password reset successfully");
 
       setSubmitted(true);
     } catch (error) {
-      console.log("error in reset password ");
-      toast.error(error.response?.data?.message, "password reset failed");
+      //! second arg of toast.error is options, the "password reset failed" text never showed
+      toast.error(getErrorMessage(error, "Password reset failed"));
+    } finally {
+      setSaving(false);
     }
   };
 
   if (submitted) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
+      <div className="min-h-screen bg-gradient-to-br from-green-50 via-emerald-50 to-teal-50 flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md">
           <div className="text-center">
             <div className="inline-flex items-center justify-center w-16 h-16 bg-green-100 rounded-full mb-4">
@@ -88,7 +86,7 @@ const ResetPassword = () => {
               Your password has been reset successfully. You can now log in with
               your new password.
             </p>
-            <button className="w-full bg-indigo-600 text-white py-3 rounded-lg font-semibold hover:bg-indigo-700 transition-colors">
+            <button className="w-full bg-green-600 text-white py-3 rounded-lg font-semibold hover:bg-green-700 transition-colors">
               <Link to="/login">Back to Login</Link>
             </button>
           </div>
@@ -98,7 +96,7 @@ const ResetPassword = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-green-50 via-emerald-50 to-teal-50 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md">
         <Link
           to="/login"
@@ -109,14 +107,16 @@ const ResetPassword = () => {
         </Link>
 
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-indigo-100 rounded-full mb-4">
-            <FaRegEnvelope className="w-8 h-8 text-indigo-600" />
+          <div className="inline-flex items-center justify-center w-16 h-16 bg-green-100 rounded-full mb-4">
+            <FaKey className="w-8 h-8 text-green-600" />
           </div>
           <h1 className="text-3xl font-bold text-gray-900 mb-2">
-            Reset Password?
+            Set a new password
           </h1>
+          {/*~ old copy said "we'll send you reset instructions", that belongs on the forgot page */}
           <p className="text-gray-600">
-            No worries, we'll send you reset instructions.
+            Pick something strong. Min 8 characters with an uppercase, a
+            lowercase and a number.
           </p>
         </div>
         <form onSubmit={handleSubmit}>
@@ -130,7 +130,7 @@ const ResetPassword = () => {
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <FaRegEnvelope className="w-5 h-5 text-gray-400" />
+                  <FaLock className="w-5 h-5 text-gray-400" />
                 </div>
                 <input
                   type="password"
@@ -138,7 +138,7 @@ const ResetPassword = () => {
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Enter New Password"
-                  className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
+                  className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none transition-all"
                 />
               </div>
             </div>
@@ -151,7 +151,7 @@ const ResetPassword = () => {
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                  <FaRegEnvelope className="w-5 h-5 text-gray-400" />
+                  <FaLock className="w-5 h-5 text-gray-400" />
                 </div>
                 <input
                   type="password"
@@ -159,17 +159,18 @@ const ResetPassword = () => {
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Enter new password again"
-                  className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
+                  className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none transition-all"
                 />
               </div>
             </div>
 
             <button
               type="submit"
-              className="w-full bg-indigo-600 text-white py-3 rounded-lg font-semibold hover:bg-indigo-700 transition-colors mb-4 flex items-center justify-center"
+              disabled={saving}
+              className="w-full bg-green-600 text-white py-3 rounded-lg font-semibold hover:bg-green-700 transition-colors mb-4 flex items-center justify-center disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <FaRegArrowAltCircleRight className="w-5 h-5 mr-2" />
-              Reset Password
+              <FaKey className="w-5 h-5 mr-2" />
+              {saving ? "Resetting..." : "Reset Password"}
             </button>
           </div>
         </form>
@@ -178,7 +179,7 @@ const ResetPassword = () => {
           Remember your password?{" "}
           <Link
             to="/login"
-            className="text-indigo-600 hover:text-indigo-700 font-semibold"
+            className="text-green-600 hover:text-green-700 font-semibold"
           >
             Sign in
           </Link>

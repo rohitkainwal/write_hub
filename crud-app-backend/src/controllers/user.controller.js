@@ -1,10 +1,25 @@
-import crypto  from 'crypto';
+import crypto from "crypto";
 import userModel from "../models/user.model.js";
 import asyncHandler from "express-async-handler";
 import ApiResponse from "../utils/ApiResponse.util.js";
 import CustomError from "../utils/CustomError.util.js";
 import { generateToken } from "../utils/jwt.util.js";
 import { sendEmail } from "../utils/nodemailer.util.js";
+import {
+  verificationEmail,
+  resetPasswordEmail,
+} from "../utils/emailTemplate.util.js";
+
+//! frontend url comes from env now, hardcoded localhost breaks the moment we deploy
+const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
+
+//~ same cookie options everywhere, so logout actually clears what login sets
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
+  maxAge: 7 * 24 * 60 * 60 * 1000,
+};
 
 // register user
 export const userRegister = asyncHandler(async (req, res, next) => {
@@ -12,7 +27,7 @@ export const userRegister = asyncHandler(async (req, res, next) => {
 
   const existingUser = await userModel.findOne({ email });
   if (existingUser) {
-    return next(new CustomError(400, "User already exists"));
+    return next(new CustomError(409, "User already exists"));
   }
 
   // create user
@@ -23,97 +38,76 @@ export const userRegister = asyncHandler(async (req, res, next) => {
     contactNumber,
   });
 
-  let emailVerificationToken= newUser.generateEmailVerificationToken();
+  const emailVerificationToken = newUser.generateEmailVerificationToken();
   await newUser.save();
 
-  let verification_url = `http://localhost:5173/email-verify/${emailVerificationToken}`
+  const verification_url = `${CLIENT_URL}/email-verify/${emailVerificationToken}`;
 
-//! send a mail -->
+  //! send a mail -->
   await sendEmail(
     email,
-    "Email Verification",
-    "Sample Text",
-    `<div style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #e0e0e0; border-radius: 10px; background-color: #f9f9f9;">
-    <h2 style="color: #333; text-align: center;">Verify Your Email</h2>
-    <p style="font-size: 16px; color: #555;">
-      Hi, <strong>${email}</strong>!<br/>
-      Thank you for registering. Please verify your email address by clicking the button below.
-    </p>
-
-    <div style="text-align: center; margin: 30px 0;">
-      <a href="${verification_url}" 
-         style="padding: 12px 25px; background-color: #1d4ed8; color: white; text-decoration: none; border-radius: 5px; font-weight: bold;">
-         Verify Email
-      </a>
-    </div>
-
-    <p style="font-size: 14px; color: #888; text-align: center;">
-      Or copy this token manually if the button doesn't work: <br/>
-      <strong>${emailVerificationToken}</strong>
-    </p>
-
-    <hr style="margin: 30px 0; border: none; border-top: 1px solid #ddd;"/>
-    <p style="font-size: 12px; color: #999; text-align: center;">
-      This verification link will expire in 1 hour. If you did not request this email, please ignore it.
-    </p>
-  </div>`
+    "Verify your WriteHub account",
+    `Open this link to verify your email: ${verification_url}`,
+    verificationEmail(email, verification_url, emailVerificationToken)
   );
 
   new ApiResponse(201, "User registered successfully", newUser).send(res);
 });
-//~ http://localhost:9000/api/user/verify-email/2723f7db79d7e5cc92c42e4da2a18132e505e7a64a3e3dbbb040271e6b002a01
 
 //verifyEmail
-export const verifyEmail = asyncHandler(async (req,res,next)=>{
- let { emailToken } = req.params;
-  let hashedEmailToken = crypto
+export const verifyEmail = asyncHandler(async (req, res, next) => {
+  const { emailToken } = req.params;
+
+  const hashedEmailToken = crypto
     .createHash("sha256")
     .update(emailToken)
     .digest("hex");
 
-    let user = await userModel.findOne({
-      emailVerificationToken: hashedEmailToken,
-      emailVerificationTokenExpiry:{ $gt: Date.now()},
-    });
-    if(!user)next(new CustomError(400, "token Expired"))
+  const user = await userModel.findOne({
+    emailVerificationToken: hashedEmailToken,
+    emailVerificationTokenExpiry: { $gt: Date.now() },
+  });
 
-    if(user.isVerified) return next(new CustomError(400, "user already verified"));
+  //! needs the return, without it the code below runs on a null user and throws
+  if (!user) return next(new CustomError(400, "token Expired"));
 
-    user.isVerified = true;
-    user.emailVerificationToken=undefined;  
-    user.emailVerificationTokenExpiry= undefined;
-    await user.save();
+  if (user.isVerified) return next(new CustomError(400, "user already verified"));
 
-    new ApiResponse(200, "email verified successfully").send(res);
+  user.isVerified = true;
+  user.emailVerificationToken = undefined;
+  user.emailVerificationTokenExpiry = undefined;
+  await user.save();
 
+  new ApiResponse(200, "email verified successfully").send(res);
 });
 
-export const resendEmailVerificationLink = asyncHandler(async(req,res,next)=>{
-  const {email} = req.body;
-   if (!email) {
-    return next(new CustomError(400, "Email is required"));
-  }
-  
-  let existingUser = await userModel.findOne({email});
+export const resendEmailVerificationLink = asyncHandler(async (req, res, next) => {
+  const { email } = req.body;
 
-  if(existingUser.isVerified){
-   return next(new CustomError(400, "email already verified"));
+  const existingUser = await userModel.findOne({ email });
+  if (!existingUser) {
+    return next(new CustomError(404, "No account found with this email"));
   }
 
-  let emailVerificationToken = existingUser.generateEmailVerificationToken();
+  if (existingUser.isVerified) {
+    return next(new CustomError(400, "email already verified"));
+  }
+
+  const emailVerificationToken = existingUser.generateEmailVerificationToken();
   await existingUser.save();
 
-  let verification_url = `http://localhost:5173/email-verify/${emailVerificationToken}`;
+  const verification_url = `${CLIENT_URL}/email-verify/${emailVerificationToken}`;
 
   //! send a mail -->
-    await sendEmail(
-      email,
-      "Email Verification",
-      "Resend Verification Link",
-      `<h1> this is for verification</h1> <a href="${verification_url}">Click Here</a> <h3> ${emailVerificationToken} </h3>`
-    );
+  await sendEmail(
+    email,
+    "Verify your WriteHub account",
+    `Open this link to verify your email: ${verification_url}`,
+    verificationEmail(email, verification_url, emailVerificationToken)
+  );
+
   new ApiResponse(200, "Email Verification Link Sent Successfully").send(res);
-})
+});
 
 // login user
 export const loginUser = asyncHandler(async (req, res, next) => {
@@ -121,104 +115,110 @@ export const loginUser = asyncHandler(async (req, res, next) => {
 
   const existingUser = await userModel.findOne({ email });
 
+  //~ same message for wrong email and wrong password, so nobody can guess which emails exist
   if (!existingUser) {
-    return next(new CustomError(400, "user not found "));
+    return next(new CustomError(400, "Invalid email or password"));
   }
-  // 2. Compare password (IMPORTANT)
+
   const isMatch = await existingUser.comparePassword(password);
   if (!isMatch) {
-    throw new CustomError(400, "Invalid  password");
+    return next(new CustomError(400, "Invalid email or password"));
   }
 
-  let token = generateToken(existingUser._id);
-  res.cookie("token", token, {
-    httpOnly: true,
-    secure: false, // localhost
-    sameSite: "lax",
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-  });
+  //! otherwise the whole email verification flow is pointless
+  if (!existingUser.isVerified) {
+    return next(
+      new CustomError(403, "Please verify your email before logging in")
+    );
+  }
 
-  console.log("cookies sent to client ", req.cookies);
+  const token = generateToken(existingUser._id);
+  res.cookie("token", token, cookieOptions);
 
-  new ApiResponse(201, "user logged in successfully", existingUser).send(res);
+  new ApiResponse(200, "user logged in successfully", existingUser).send(res);
 });
 
 // current User
 //~ this is for frontend --> check the success, if true means logged in, else not logged in then redirect client to login page or home page
 export const currentUser = asyncHandler(async (req, res) => {
-  if (!req.user) return res.status(401).json({ success: false });
   res.json({ success: true, user: req.user });
 });
 
 // logOut user
 export const logoutUser = asyncHandler(async (req, res, next) => {
-  res.clearCookie("token");
-  new ApiResponse(201, "user logged out successfully").send(res);
+  res.clearCookie("token", { ...cookieOptions, maxAge: undefined });
+  new ApiResponse(200, "user logged out successfully").send(res);
 });
 
-
 // update User
-export const updateProfile = asyncHandler(async(req,res,next)=>{
-
-  // const {email}= req.body;
-
-  // const user = await userModel.findById(req.user._id);
-  // console.log(user)
-
-
-
+export const updateProfile = asyncHandler(async (req, res, next) => {
+  //! never pass req.body straight in, someone can send role:"admin" or isVerified:true
+  const { username, contactNumber } = req.body;
 
   const updateUser = await userModel.findByIdAndUpdate(
     req.user._id,
-    req.body,
+    { username, contactNumber },
     {
-      new:true,
-      runValidators:true,
+      new: true,
+      runValidators: true,
     }
   );
-  if(!updateUser)next (new CustomError(404,"user not found "));
-    new ApiResponse(200, "User updated successfully", updateUser).send(res);
+
+  if (!updateUser) return next(new CustomError(404, "user not found "));
+
+  new ApiResponse(200, "User updated successfully", updateUser).send(res);
 });
 
 // update Password
-export const updatePassword = asyncHandler(async(req, res,next)=>{
+export const updatePassword = asyncHandler(async (req, res, next) => {
+  const { currentPassword, password } = req.body;
 
-const existingUser = await userModel.findById(req.user._id)
+  const existingUser = await userModel.findById(req.user._id);
+  if (!existingUser) return next(new CustomError(404, "user not found"));
 
+  //! must confirm the old password, otherwise a stolen cookie = account takeover
+  const isMatch = await existingUser.comparePassword(currentPassword);
+  if (!isMatch) {
+    return next(new CustomError(400, "Current password is incorrect"));
+  }
 
-existingUser.password = req.body.password;
-await existingUser.save();
+  if (currentPassword === password) {
+    return next(
+      new CustomError(400, "New password must be different from the old one")
+    );
+  }
 
-new ApiResponse(200, "password updated successfully").send(res);
-  
+  existingUser.password = password;
+  await existingUser.save();
+
+  new ApiResponse(200, "password updated successfully").send(res);
 });
 
 export const forgotPassword = asyncHandler(async (req, res, next) => {
   const { email } = req.body;
-  let existingUser = await userModel.findOne({ email });
-  if (!existingUser) next(new CustomError(400, "Email Not Found"));
 
-  let resetPasswordToken = existingUser.generateResetPasswordToken();
+  const existingUser = await userModel.findOne({ email });
+  if (!existingUser) return next(new CustomError(404, "Email Not Found"));
+
+  const resetPasswordToken = existingUser.generateResetPasswordToken();
   await existingUser.save();
 
-  let resetPassword_url = `http://localhost:5173/reset-password/${resetPasswordToken}`;
+  const resetPassword_url = `${CLIENT_URL}/reset-password/${resetPasswordToken}`;
 
   await sendEmail(
     email,
-    "Reset Password",
-    "Reset Password",
-    `<h1> this is for reset password</h1> <a href="${resetPassword_url}">Click Here</a> <h3> ${resetPasswordToken} </h3>`
+    "Reset your WriteHub password",
+    `Open this link to reset your password: ${resetPassword_url}`,
+    resetPasswordEmail(email, resetPassword_url, resetPasswordToken)
   );
 
   new ApiResponse(200, "Reset Password Link Sent Successfully").send(res);
 });
 
-//? http://localhost:9000/api/user/reset-password/2fc8c1cc4170c4047e7a2b229684d96a3fcc75f7a24d3eca3441aa92d046fae1
-
-
 export const resetPassword = asyncHandler(async (req, res, next) => {
   const { resetPasswordToken } = req.params;
-  let resetPasswordTokenHashed = crypto
+
+  const resetPasswordTokenHashed = crypto
     .createHash("sha256")
     .update(resetPasswordToken)
     .digest("hex");
@@ -228,9 +228,12 @@ export const resetPassword = asyncHandler(async (req, res, next) => {
     passwordResetTokenExpiry: { $gt: Date.now() },
   });
 
-  if (!existingUser) next(new CustomError(400, "Token Expired"));
+  if (!existingUser) return next(new CustomError(400, "Token Expired"));
 
   existingUser.password = req.body.password;
+  //~ burn the token so the same link can't be reused
+  existingUser.passwordResetToken = undefined;
+  existingUser.passwordResetTokenExpiry = undefined;
   await existingUser.save();
 
   new ApiResponse(200, "Password Reset Successfully").send(res);

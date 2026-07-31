@@ -1,8 +1,7 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import axios from "axios";
 import Navbar from "../components/Navbar";
-import { api } from "../axios/axiosInstance";
+import { api, getErrorMessage } from "../axios/axiosInstance";
 import toast from "react-hot-toast";
 import { FaUser, FaEnvelope, FaLock, FaPhone, FaCheckCircle } from "react-icons/fa";
 
@@ -15,6 +14,7 @@ const SignupPage = () => {
     password: "",
     contactNumber: "",
   });
+  const [saving, setSaving] = useState(false);
 
   const handleChange = (e) => {
     let { name, value } = e.target;
@@ -35,8 +35,16 @@ const SignupPage = () => {
       toast("Enter Credentials !", { icon: "☠️" });
       return;
     }
+
+    //~ same rule the backend checks, better to catch it here than get a 400
+    if (newUser.password.length < 8) {
+      toast.error("Password must be at least 8 characters");
+      return;
+    }
+
+    setSaving(true);
     try {
-      const res = await api.post("/user/register",newUser);
+      const res = await api.post("/user/register", newUser);
 
       toast.success(`✅ ${res.data.message}`);
 
@@ -46,9 +54,14 @@ const SignupPage = () => {
         password: "",
         contactNumber: "",
       });
-      navigate("/email-verify/:token");
+
+      //! this used to navigate to the literal string "/email-verify/:token",
+      //! which fired a verify request with ":token" as the token
+      navigate("/email-verify", { state: { email: newUser.email } });
     } catch (error) {
-      toast.error(`❌ ${error.response?.data?.message} `);
+      toast.error(`❌ ${getErrorMessage(error, "Signup failed")}`);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -177,6 +190,9 @@ const SignupPage = () => {
                   placeholder="Enter password"
                   className="w-full mt-2 px-4 py-3 rounded-xl border-2 border-gray-200 focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent transition-all duration-200 bg-gray-50 hover:bg-white"
                 />
+                <p className="text-xs text-gray-500 mt-1">
+                  Min 8 characters, with an uppercase, a lowercase and a number.
+                </p>
               </div>
 
               {/* Contact Number */}
@@ -199,9 +215,10 @@ const SignupPage = () => {
               {/* Submit Button */}
               <button
                 type="submit"
-                className="w-full bg-gradient-to-r from-green-600 to-emerald-600 text-white py-3.5 rounded-xl font-bold text-lg hover:from-green-700 hover:to-emerald-700 transition-all duration-200 shadow-lg hover:shadow-xl hover:scale-[1.02] mt-6"
+                disabled={saving}
+                className="w-full bg-gradient-to-r from-green-600 to-emerald-600 text-white py-3.5 rounded-xl font-bold text-lg hover:from-green-700 hover:to-emerald-700 transition-all duration-200 shadow-lg hover:shadow-xl hover:scale-[1.02] mt-6 disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:scale-100"
               >
-                Create Account
+                {saving ? "Creating Account..." : "Create Account"}
               </button>
             </form>
 

@@ -1,24 +1,20 @@
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { FaPowerOff, FaEdit, FaEye, FaBookReader } from "react-icons/fa";
+import { FaPowerOff, FaEye, FaBookReader } from "react-icons/fa";
 import { toast } from "react-hot-toast";
 import { AuthContext } from "../context/AuthContext";
 import { useContext } from "react";
-import { api } from "./../axios/axiosInstance";
+import { getAvatar } from "../utils/avatar";
 
 const Navbar = () => {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { user, setUser } = useContext(AuthContext);
+  const { user, logout } = useContext(AuthContext);
 
   const handleLogout = async () => {
-    try {
-      await api.post("/user/logout", {}, { withCredentials: true });
-      toast.success("logout success");
-      setUser(null);
-      navigate("/login");
-    } catch (error) {
-      toast.error("Logout failed");
-    }
+    //~ logout in the context always clears the user, even if the request fails
+    await logout();
+    toast.success("Logged out");
+    navigate("/login");
   };
 
   return (
@@ -85,12 +81,10 @@ const Navbar = () => {
             <div className="flex items-center gap-3 px-4 py-2.5 bg-gradient-to-r from-green-200 to-emerald-200 rounded-2xl hover:from-green-300 hover:to-emerald-300 transition-all duration-300 shadow-lg hover:shadow-xl border border-green-300">
               <div className="relative group w-11 h-11 cursor-pointer">
                 <img
-                  src={
-                    user.avatar ||
-                    "https://api.dicebear.com/7.x/avataaars/svg?seed=User"
-                  }
+                  //~ seeded by username, so every user gets their own picture
+                  src={getAvatar(user.username)}
                   alt={user.username}
-                  className="w-11 h-11 rounded-full border-2 border-white shadow-md object-cover"
+                  className="w-11 h-11 rounded-full border-2 border-white shadow-md object-cover bg-white"
                 />
 
                 <div

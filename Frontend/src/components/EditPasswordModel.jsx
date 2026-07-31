@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import toast from "react-hot-toast";
-import { api } from "../axios/axiosInstance";
+import { api, getErrorMessage } from "../axios/axiosInstance";
 import { FaLock, FaTimes, FaKey } from "react-icons/fa";
 
 const EditPasswordModel = ({ onClose }) => {
@@ -9,6 +9,7 @@ const EditPasswordModel = ({ onClose }) => {
     newPassword: "",
     confirmPassword: "",
   });
+  const [saving, setSaving] = useState(false);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -27,12 +28,33 @@ const EditPasswordModel = ({ onClose }) => {
       return;
     }
 
+    //~ mirror the backend rule so we fail fast instead of round tripping
+    if (
+      newPassword.length < 8 ||
+      !/[a-z]/.test(newPassword) ||
+      !/[A-Z]/.test(newPassword) ||
+      !/\d/.test(newPassword)
+    ) {
+      toast.error(
+        "Password needs 8+ characters with an uppercase, a lowercase and a number"
+      );
+      return;
+    }
+
+    setSaving(true);
     try {
-      await api.patch("/user/updatePassword", { password: newPassword });
+      //! currentPassword was collected here but never sent, so the server had no way
+      //! to tell a real user from someone with a stolen cookie
+      await api.patch("/user/updatePassword", {
+        currentPassword,
+        password: newPassword,
+      });
       toast.success("Password updated successfully");
       onClose();
     } catch (error) {
-      toast.error(error?.response?.data?.message || "Something went wrong");
+      toast.error(getErrorMessage(error));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -104,9 +126,10 @@ const EditPasswordModel = ({ onClose }) => {
         <div className="mt-8 space-y-3">
           <button
             onClick={handleEditPassword}
-            className="w-full py-3 rounded-xl bg-gradient-to-r from-green-600 to-emerald-600 text-white font-bold shadow-lg hover:opacity-90 transition"
+            disabled={saving}
+            className="w-full py-3 rounded-xl bg-gradient-to-r from-green-600 to-emerald-600 text-white font-bold shadow-lg hover:opacity-90 transition disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            Update Password
+            {saving ? "Updating..." : "Update Password"}
           </button>
 
           <button

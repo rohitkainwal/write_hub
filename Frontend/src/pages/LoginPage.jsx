@@ -1,22 +1,33 @@
-import React, { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import Navbar from "../components/Navbar";
 import { useContext } from "react";
 import { AuthContext } from "../context/AuthContext";
-import { api } from "../axios/axiosInstance";
+import { api, getErrorMessage } from "../axios/axiosInstance";
 import { FaEnvelope, FaLock, FaSignInAlt } from "react-icons/fa";
 
 
 
 const LoginPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { fetchUser } = useContext(AuthContext);
 
   const [formData, setFormData] = useState({
     email: "",
     password: "",
   });
+  const [saving, setSaving] = useState(false);
+
+  //~ PrivateRoute pushes a reason in the router state, show it so the redirect makes sense
+  useEffect(() => {
+    if (location.state?.toast) {
+      toast(location.state.toast, { icon: "🔒" });
+      //? wipe the state so a refresh doesn't repeat the toast
+      navigate(location.pathname, { replace: true, state: {} });
+    }
+  }, [location, navigate]);
 
   const handleChange = (e) => {
     let { name, value } = e.target;
@@ -26,14 +37,23 @@ const LoginPage = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    if (!formData.email.trim() || !formData.password.trim()) {
+      toast.error("Email and password are required");
+      return;
+    }
+
+    setSaving(true);
     try {
-      const res = await api.post("/user/login", formData, { withCredentials: true });
+      await api.post("/user/login", formData);
       await fetchUser();
-     
-      navigate("/");
-  
+
+      toast.success("Welcome back 👋");
+      //~ send them back where they were headed before the login wall
+      navigate(location.state?.from || "/", { replace: true });
     } catch (error) {
-      toast.error(`❌ ${error.response?.data?.message}`);
+      toast.error(`❌ ${getErrorMessage(error, "Login failed")}`);
+    } finally {
+      setSaving(false);
     }
   };
   return (
@@ -159,9 +179,10 @@ const LoginPage = () => {
               {/* Submit Button */}
               <button
                 type="submit"
-                className="w-full bg-gradient-to-r from-green-600 to-emerald-600 text-white py-3.5 rounded-xl font-bold text-lg hover:from-green-700 hover:to-emerald-700 transition-all duration-200 shadow-lg hover:shadow-xl hover:scale-[1.02]"
+                disabled={saving}
+                className="w-full bg-gradient-to-r from-green-600 to-emerald-600 text-white py-3.5 rounded-xl font-bold text-lg hover:from-green-700 hover:to-emerald-700 transition-all duration-200 shadow-lg hover:shadow-xl hover:scale-[1.02] disabled:opacity-60 disabled:cursor-not-allowed disabled:hover:scale-100"
               >
-                Login
+                {saving ? "Logging in..." : "Login"}
               </button>
             </form>
 

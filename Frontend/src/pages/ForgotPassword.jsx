@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { IoArrowBack } from "react-icons/io5";
 import { Link } from "react-router-dom";
 import {
@@ -7,33 +7,39 @@ import {
   FaShieldAlt,
   FaCheckCircle
 } from "react-icons/fa";
-import { api } from "../axios/axiosInstance";
+import { api, getErrorMessage } from "../axios/axiosInstance";
 import toast from "react-hot-toast";
 
 const ForgotPassword = () => {
   const [email, setEmail] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!email) {
-      toast.error("email required");
+
+    //! this only showed a toast and then carried on with an empty email
+    if (!email.trim()) {
+      toast.error("Email is required");
+      return;
     }
 
+    setSaving(true);
     try {
       const res = await api.post("/user/forgot-password", { email });
       toast.success(res.data.message);
-      
 
       setSubmitted(true);
     } catch (error) {
-      toast.error(error.response?.data?.message);
+      toast.error(getErrorMessage(error, "Could not send the reset link"));
+    } finally {
+      setSaving(false);
     }
   };
 
   if (submitted) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-green-100 flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md">
           <div className="text-center">
             <div className="inline-flex items-center justify-center w-16 h-16 bg-green-100 rounded-full mb-4">
@@ -48,7 +54,7 @@ const ForgotPassword = () => {
             <p className="text-sm text-gray-500 mb-6">
               Didn't receive the email? Check your spam folder or try again.
             </p>
-            <button className="w-full bg-indigo-600 text-white py-3 rounded-lg font-semibold hover:bg-indigo-700 transition-colors">
+            <button className="w-full bg-green-600 text-white py-3 rounded-lg font-semibold hover:bg-green-700 transition-colors">
             <Link to="/login">Back to Login</Link>  
             </button>
           </div>
@@ -58,7 +64,7 @@ const ForgotPassword = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center p-4">
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 to-green-100 flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md">
         <Link
           to="/login"
@@ -69,8 +75,8 @@ const ForgotPassword = () => {
         </Link>
 
         <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 bg-indigo-100 rounded-full mb-4">
-            <FaRegEnvelope className="w-8 h-8 text-indigo-600" />
+          <div className="inline-flex items-center justify-center w-16 h-16 bg-green-100 rounded-full mb-4">
+            <FaRegEnvelope className="w-8 h-8 text-green-600" />
           </div>
           <h1 className="text-3xl font-bold text-gray-900 mb-2">
             Forgot Password?
@@ -98,17 +104,18 @@ const ForgotPassword = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Enter your email"
-                  className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all"
+                  className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent outline-none transition-all"
                 />
               </div>
             </div>
 
             <button
               type="submit"
-              className="w-full bg-indigo-600 text-white py-3 rounded-lg font-semibold hover:bg-indigo-700 transition-colors mb-4 flex items-center justify-center"
+              disabled={saving}
+              className="w-full bg-green-600 text-white py-3 rounded-lg font-semibold hover:bg-green-700 transition-colors mb-4 flex items-center justify-center disabled:opacity-60 disabled:cursor-not-allowed"
             >
               <FaRegArrowAltCircleRight className="w-5 h-5 mr-2" />
-              Reset Password
+              {saving ? "Sending link..." : "Send Reset Link"}
             </button>
           </div>
         </form>
@@ -117,7 +124,7 @@ const ForgotPassword = () => {
           Remember your password?{" "}
           <Link
             to="/login"
-            className="text-indigo-600 hover:text-indigo-700 font-semibold"
+            className="text-green-600 hover:text-green-700 font-semibold"
           >
             Sign in
           </Link>

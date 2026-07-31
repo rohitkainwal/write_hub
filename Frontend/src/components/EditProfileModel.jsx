@@ -1,35 +1,40 @@
 import React, { useContext, useState } from "react";
 import { AuthContext } from "./../context/AuthContext";
 import toast from "react-hot-toast";
-import { api } from "../axios/axiosInstance";
+import { api, getErrorMessage } from "../axios/axiosInstance";
 import { FaUser, FaEnvelope, FaPhone, FaTimes } from "react-icons/fa";
 
 const EditProfileModel = ({ onClose }) => {
   const { user, setUser } = useContext(AuthContext);
 
+  //~ email is not editable, changing it would need a whole re-verification flow
   const [formData, setFormData] = useState({
     username: user.username,
-    email: user.email,
     contactNumber: user.contactNumber,
   });
+  const [saving, setSaving] = useState(false);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
   const handleEditProfile = async () => {
-    try {
-      const res = await api.patch(
-        "/user/updateProfile",
-        formData,
-        { withCredentials: true }
-      );
+    if (!formData.username.trim() || !formData.contactNumber.trim()) {
+      toast.error("Name and phone number are required");
+      return;
+    }
 
-      toast.success("Profile updated successfully");
+    setSaving(true);
+    try {
+      const res = await api.patch("/user/updateProfile", formData);
+
       setUser(res.data.data);
+      toast.success("Profile updated successfully");
       onClose();
     } catch (error) {
-      toast.error(error.response?.data?.message || "Update failed");
+      toast.error(getErrorMessage(error, "Update failed"));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -73,15 +78,16 @@ const EditProfileModel = ({ onClose }) => {
             />
           </div>
 
-          {/* Email */}
+          {/* Email - shown but locked */}
           <div className="relative">
             <FaEnvelope className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" />
             <input
               name="email"
-              value={formData.email}
-              onChange={handleChange}
-              placeholder="Email Address"
-              className="w-full pl-11 pr-4 py-3 border rounded-xl focus:ring-2 focus:ring-green-500 outline-none"
+              value={user.email}
+              readOnly
+              disabled
+              title="Email can't be changed"
+              className="w-full pl-11 pr-4 py-3 border rounded-xl bg-gray-100 text-gray-500 cursor-not-allowed outline-none"
             />
           </div>
 
@@ -109,9 +115,10 @@ const EditProfileModel = ({ onClose }) => {
 
           <button
             onClick={handleEditProfile}
-            className="w-1/2 py-3 rounded-xl bg-gradient-to-r from-green-600 to-emerald-600 text-white font-bold shadow-lg hover:opacity-90 transition"
+            disabled={saving}
+            className="w-1/2 py-3 rounded-xl bg-gradient-to-r from-green-600 to-emerald-600 text-white font-bold shadow-lg hover:opacity-90 transition disabled:opacity-60 disabled:cursor-not-allowed"
           >
-            Save Changes
+            {saving ? "Saving..." : "Save Changes"}
           </button>
         </div>
       </div>
